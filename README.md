@@ -330,6 +330,9 @@ span-to-context attention. Loss = CRF + sentiment (soft labels with `--soft`) + 
 tasks train the encoder; selected on valid triplet F1 and scored like the pipeline
 (`runs/multitask/<model>/`).
 
+Full description of the multi-task model (architecture, equations, training, results, options):
+[`docs/multitask_model.md`](docs/multitask_model.md).
+
 **Multi-task options** (each off by default, `scripts/run_ablation.sh` compares them over seeds):
 
 | flag | idea | aimed at |
