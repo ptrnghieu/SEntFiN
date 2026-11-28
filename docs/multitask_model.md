@@ -223,7 +223,10 @@ không phải ở việc tìm span:
 - 86% lỗi sentiment dính tới lớp neutral (nhầm positive/negative hẳn chỉ có 43 trường hợp);
 - 55% lỗi aspect là nhầm sang nhóm lớn khác; các cặp hay nhầm: M&A ↔ Strategy, Outlook ↔ Price Movement.
 
-**Mức nhiễu:** chạy lại RoBERTa với cùng cấu hình và seed vẫn lệch tới khoảng 2 điểm, nên chênh lệch nhỏ hơn mức
+**Qua 3 seed** (RoBERTa, `reports/seed_study.md`): multi-task 10 epoch **0,717 ± 0,006**, pipeline 0,709 ± 0,011,
+multi-task 20 epoch 0,712 ± 0,013 (F1 bộ ba, toàn bộ tập test). Multi-task hơn pipeline ở cả 3 seed trên FiQA
+(+3,3 điểm) và trên FinEntity span+sentiment (+2,2 điểm); trên toàn bộ tập test thì ngang nhau trong phạm vi dao
+động giữa các seed. 20 epoch không giúp, nên giữ 10 epoch.
 đó chưa có ý nghĩa. Lượt 3 seed (`scripts/run_seeds.sh`) sẽ cho trung bình ± độ lệch chuẩn.
 
 ## 8. Các cải tiến tuỳ chọn
