@@ -226,8 +226,8 @@ không phải ở việc tìm span:
 **Qua 3 seed** (RoBERTa, `reports/seed_study.md`): multi-task 10 epoch **0,717 ± 0,006**, pipeline 0,709 ± 0,011,
 multi-task 20 epoch 0,712 ± 0,013 (F1 bộ ba, toàn bộ tập test). Multi-task hơn pipeline ở cả 3 seed trên FiQA
 (+3,3 điểm) và trên FinEntity span+sentiment (+2,2 điểm); trên toàn bộ tập test thì ngang nhau trong phạm vi dao
-động giữa các seed. 20 epoch không giúp, nên giữ 10 epoch.
-đó chưa có ý nghĩa. Lượt 3 seed (`scripts/run_seeds.sh`) sẽ cho trung bình ± độ lệch chuẩn.
+động giữa các seed. 20 epoch không giúp, nên giữ 10 epoch. Chạy lại cùng cấu hình RoBERTa vẫn lệch tới khoảng 2
+điểm, nên chỉ so sánh các hệ thống qua nhiều seed.
 
 ## 8. Các cải tiến tuỳ chọn
 
