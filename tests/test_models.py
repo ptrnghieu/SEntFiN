@@ -1,3 +1,4 @@
+import math
 """Correctness checks for the baselines with a tiny random BERT (CPU, seconds)."""
 import numpy as np
 import pandas as pd
@@ -243,7 +244,14 @@ def test_hier_aspect_and_ordinal_sentiment_heads_give_distributions(tok):
     target = torch.tensor([[0.0, 0.1, 0.9]] * 5)
     loss = m.sentiment_loss(r, target)
     loss.backward()
-    assert torch.isfinite(loss) and m.theta.grad is not None
+    assert torch.isfinite(loss) and m.theta_raw.grad is not None and m.gap_raw.grad is not None
+    # neutral must be able to win the argmax: at the midpoint of the cut points it beats both other classes
+    t1, t2 = m.cut_points()
+    assert float(t2 - t1) > 2 * math.log(2)
+    with torch.no_grad():
+        m.sentiment_head.weight.zero_()
+        m.sentiment_head.bias.fill_(float((t1 + t2) / 2))
+        assert m.sentiment_logprobs(r).exp().argmax(-1).eq(1).all()
 
 
 def test_multitask_all_options_learn(tok):

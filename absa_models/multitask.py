@@ -29,6 +29,7 @@ Options (each off by default, for ablations):
 from __future__ import annotations
 
 import argparse
+import math
 import json
 from pathlib import Path
 
@@ -169,6 +170,8 @@ def levitate(encoder, input_ids, attention_mask, spans, open_id: int, close_id: 
 # ----------------------------------------------------------------------------- model
 
 class MultiTask(nn.Module):
+    CUT_SCALE = 30.0
+
     def __init__(self, model_name: str, encoder=None, dropout: float = 0.1, width_dim: int = 32, max_width: int = 32,
                  lambda_sentiment: float = 1.0, lambda_aspect: float = 1.0, soft: bool = False,
                  aspect_head: str = "flat", sentence_context: bool = False, sentiment_loss: str = "ce",
@@ -193,8 +196,12 @@ class MultiTask(nn.Module):
         asp_in = rep + (h if sentence_context else 0)
         if sentiment_loss == "ordinal":
             self.sentiment_head = nn.Linear(rep, 1)
-            self.theta = nn.Parameter(torch.tensor([-0.5]))   # first cut point
-            self.gap = nn.Parameter(torch.tensor([0.5]))      # second = first + softplus(gap)
+            # Cut points theta1 < theta2 = theta1 + softplus(gap). P(neutral) peaks at 1 - 2*sigmoid(-gap/2), so
+            # neutral can only win the argmax once the gap exceeds 2 ln 2 (~1.39): start at a gap of 2. The raw
+            # parameters are scaled by CUT_SCALE so that Adam moves them CUT_SCALE times faster than the encoder
+            # (an effective ~1e-3 at lr 3e-5), like the other freshly initialised heads.
+            self.theta_raw = nn.Parameter(torch.tensor([-1.0 / self.CUT_SCALE]))
+            self.gap_raw = nn.Parameter(torch.tensor([math.log(math.expm1(2.0)) / self.CUT_SCALE]))
         else:
             self.sentiment_head = nn.Linear(rep, len(SENTIMENTS))
         self.aspect_head = nn.Linear(asp_in, len(ASPECTS))
@@ -240,12 +247,15 @@ class MultiTask(nn.Module):
         ctx = (torch.softmax(scores, -1)[..., None] * h[b]).sum(1)
         return self.dropout(torch.cat([span, ctx], -1))
 
+    def cut_points(self):
+        t1 = self.theta_raw[0] * self.CUT_SCALE
+        return t1, t1 + nn.functional.softplus(self.gap_raw[0] * self.CUT_SCALE) + 1e-3
+
     def sentiment_logprobs(self, r):
         if self.sentiment_mode != "ordinal":
             return torch.log_softmax(self.sentiment_head(r), -1)
         s = self.sentiment_head(r).squeeze(-1)
-        t1 = self.theta[0]
-        t2 = t1 + nn.functional.softplus(self.gap[0]) + 1e-3
+        t1, t2 = self.cut_points()
         ge_neutral, ge_positive = torch.sigmoid(s - t1), torch.sigmoid(s - t2)  # P(y >= neu) >= P(y >= pos)
         p = torch.stack([1 - ge_neutral, ge_neutral - ge_positive, ge_positive], -1)
         return torch.log(p.clamp(min=1e-6))
@@ -254,8 +264,7 @@ class MultiTask(nn.Module):
         if self.sentiment_mode != "ordinal":
             return -(target * self.sentiment_logprobs(r)).sum(-1).mean()
         s = self.sentiment_head(r).squeeze(-1)
-        t1 = self.theta[0]
-        t2 = t1 + nn.functional.softplus(self.gap[0]) + 1e-3
+        t1, t2 = self.cut_points()
         bce = nn.functional.binary_cross_entropy_with_logits
         # cumulative targets: P(y >= neutral) = p_neu + p_pos, P(y >= positive) = p_pos
         return bce(s - t1, target[:, 1] + target[:, 2]) + bce(s - t2, target[:, 2])
