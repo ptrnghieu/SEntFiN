@@ -8,6 +8,7 @@
 #   ord    (5)  ordinal sentiment head              --sentiment-loss ordinal
 #   mark   (12) levitated markers                   --markers
 #   all    all five
+#   markord  levitated markers + ordinal sentiment (not in the default VARIANTS)
 # Results: runs/ablation/multitask/<variant>-s<seed>/; mean ± sd: runs/ablation/SEEDS.md.
 # About 16-19 min per run for RoBERTa on a T4: 7 variants x 3 seeds is about 6 h.
 # Fewer: VARIANTS="base mark all" SEEDS="42 43" bash scripts/run_ablation.sh
@@ -25,6 +26,7 @@ declare -A FLAGS=(
   [ord]="--sentiment-loss ordinal"
   [mark]="--markers"
   [all]="--aspect-head hier --sentence-context --aspect-confidence --sentiment-loss ordinal --markers"
+  [markord]="--markers --sentiment-loss ordinal"
 )
 for S in $SEEDS; do
   for V in $VARIANTS; do
