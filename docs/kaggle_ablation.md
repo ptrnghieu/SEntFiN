@@ -100,3 +100,28 @@ Mỗi notebook cũng có `SEEDS.md` riêng, nhưng chỉ chứa phần việc c�
   cấu hình đã lệch nhau tới khoảng 2 điểm.
 - Xem thêm các cột theo mục tiêu của từng cải tiến: `span+aspect` cho `hier`/`sent`/`conf`, `span+sentiment` cho `ord`,
   `finentity triplet` cho `mark` (nơi pipeline đang hơn multi-task).
+
+## 7. Quét siêu tham số (`scripts/run_hparams.sh`)
+
+Dùng cùng notebook `notebooks/kaggle_ablation.ipynb`; ô đầu tiên chọn script bằng biến `SCRIPT`:
+
+```python
+os.environ["SCRIPT"] = "scripts/run_hparams.sh"
+os.environ["SEEDS"] = "42 43"
+os.environ["CONFIGS"] = "hlr lr2 lr5 lams bs32"
+```
+
+| Cấu hình | learning rate | `--head-lr` | Khác |
+|---|---|---|---|
+| `ref` (không chạy lại: là `mark` của ablation) | 3e-5 | — | |
+| `hlr` | 3e-5 | 1e-3 | |
+| `lr2` | 2e-5 | 1e-3 | |
+| `lr5` | 5e-5 | 1e-3 | |
+| `lams` | 3e-5 | 1e-3 | λ sentiment = 2 |
+| `bs32` | 3e-5 | 1e-3 | batch 32 |
+
+Mọi cấu hình đều là `--soft --markers`, 10 epoch. 5 cấu hình × 2 seed = 10 run, khoảng 17–20 phút mỗi run, tức khoảng
+3–3,5 giờ trên một notebook. Chia 2 notebook: `SEEDS = "42"` và `SEEDS = "43"`.
+
+**Chọn cấu hình theo bảng "Valid split" trong `runs/hparams/SEEDS.md`, không theo bảng test.** Mốc cần vượt: `mark`
+có valid all-triplet F1 0,748 (trung bình seed 42, 43).

@@ -22,13 +22,13 @@ KEYS = [("all triplet", "f1"), ("all span+sentiment", "f1"), ("all span+aspect",
 _SEED = re.compile(r"^(?P<variant>.*?)-?s(?P<seed>\d+)$")
 
 
-def collect(root: Path) -> dict[tuple[str, str], dict[int, dict]]:
+def collect(root: Path, split: str = "test") -> dict[tuple[str, str], dict[int, dict]]:
     groups: dict[tuple[str, str], dict[int, dict]] = defaultdict(dict)
     for f in sorted(root.glob("*/*/metrics.json")):
         m = _SEED.match(f.parent.name)
         if not m:
             continue
-        test = json.loads(f.read_text())["test"]
+        test = json.loads(f.read_text()).get(split, {})
         if "all triplet" not in test:  # component runs (extractor, sentiment, aspect): no triplet scores
             continue
         groups[(f.parent.parent.name, m["variant"] or "-")][int(m["seed"])] = test
@@ -42,7 +42,7 @@ def fmt(vals: list[float]) -> str:
     return f"{statistics.mean(vals):.3f} ± {sd:.3f}"
 
 
-def table(groups) -> str:
+def table(groups, valid=None) -> str:
     lines = ["# Results over seeds (test split, mean ± sd)\n",
              "| system | variant | seeds | " + " | ".join(f"{k} · {m}" for k, m in KEYS) + " |",
              "|---|---|---|" + "---|" * len(KEYS)]
@@ -56,12 +56,18 @@ def table(groups) -> str:
     for (system, variant), by_seed in sorted(groups.items()):
         lines.append(f"| {system} | {variant} | " + " | ".join(
             f"{by_seed[s]['all triplet']['f1']:.3f}" if s in by_seed else "" for s in seeds) + " |")
+    if valid:
+        lines += ["", "## Valid split: all triplet F1 (choose configurations on this, not on test)\n",
+                  "| system | variant | seeds | valid all triplet · f1 |", "|---|---|---|---|"]
+        for (system, variant), by_seed in sorted(valid.items()):
+            lines.append(f"| {system} | {variant} | {len(by_seed)} | "
+                         f"{fmt([r['all triplet']['f1'] for r in by_seed.values()])} |")
     return "\n".join(lines) + "\n"
 
 
 def main(argv=None) -> None:
     root = Path((argv or sys.argv[1:] or ["runs/seeds"])[0])
-    text = table(collect(root))
+    text = table(collect(root), collect(root, "valid"))
     (root / "SEEDS.md").write_text(text)
     print(text)
     print(f"-> {root / 'SEEDS.md'}")
