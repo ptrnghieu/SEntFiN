@@ -283,3 +283,15 @@ def test_multitask_all_options_learn(tok):
         for t in pred[ex["text_id"]]:
             assert ex["text"][t["start"]:t["end"]] == t["target"] and t["aspect"] in ASPECTS
     assert sum(len(v) for v in pred.values()) >= 1
+
+
+def test_aggregate_reports_valid_split(tmp_path):
+    import json
+    from absa_models.aggregate import collect, table
+    for seed, (te, va) in {1: (0.70, 0.74), 2: (0.72, 0.76)}.items():
+        d = tmp_path / "multitask" / f"hlr-s{seed}"
+        d.mkdir(parents=True)
+        (d / "metrics.json").write_text(json.dumps({"test": {"all triplet": {"f1": te}},
+                                                    "valid": {"all triplet": {"f1": va}}}))
+    text = table(collect(tmp_path), collect(tmp_path, "valid"))
+    assert "## Valid split" in text and "| multitask | hlr | 2 | 0.750 ± 0.014 |" in text
