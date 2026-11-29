@@ -11,7 +11,7 @@ trên Kaggle (GPU T4). Code: nhánh `claude/adoring-fermat-r9ta0k` của `ptrngh
 | Dữ liệu | 3 nguồn (SEntFiN, FiQA, FinEntity), 21.189 cặp (câu, target) trong một schema, 21 lớp aspect; công bố tại `hhieupt/sentfin-fiqa-absa` (28 config) |
 | Dữ liệu tin Việt Nam | 1.679 câu, 3.623 bộ ba gán bằng LLM; 300 câu test đang chờ nhóm kiểm tra |
 | Encoder tốt nhất | RoBERTa (giữ chữ hoa); hơn FinBERT 5–8 điểm ở trích xuất target |
-| Kiến trúc chính | Multi-task: một encoder, BIO + CRF, đầu ra sentiment và aspect theo span, levitated markers |
+| Kiến trúc chính | Multi-task (mục 4): một encoder RoBERTa, BIO + CRF, đầu ra sentiment và aspect theo span, levitated markers; 127M tham số (base) |
 | **Hệ thống tốt nhất** | **RoBERTa-large + markers, ensemble 3 seed: F1 bộ ba 0,748** (toàn bộ test), **0,843** (tập golden) |
 | Hệ thống gọn cho triển khai | RoBERTa-base + markers: 0,723 (1 mô hình), 0,734 (ensemble); trên tin tức có nhãn sạch ngang bản large (~0,85–0,86) |
 | Trần ước tính | Tìm span đã bão hoà (~0,93); trên tin tức có nhãn sạch mô hình ở ~0,86; phần còn lại chủ yếu do nhãn LLM và câu khó |
@@ -107,50 +107,131 @@ số, cơ quan). Sửa một lỗi bộ lọc loại nhầm tên bắt đầu b�
 
 ---
 
-## 4. Bộ ba: pipeline so với multi-task
+## 4. Kiến trúc chính: mô hình multi-task
 
-- **Pipeline:** 3 mô hình nối tiếp (tìm target → sentiment → aspect, mô hình phân loại đọc câu có đánh dấu `<t>…</t>`).
-- **Multi-task** (`absa_models/multitask.py`): một encoder, BIO + CRF, biểu diễn span [đầu; cuối; trung bình; độ dài] +
-  attention ra cả câu, hai đầu ra sentiment (soft label) và aspect. Mô tả đầy đủ: `docs/multitask_model.md`.
+![Kiến trúc](figures/multitask_architecture.png)
 
-F1 bộ ba, toàn bộ test, 1 seed (`reports/triplet_results.md`):
+Mô tả đầy đủ (công thức, cách giải mã, định dạng output): `docs/multitask_model.md`. Code: `absa_models/multitask.py`.
 
-| Encoder | Pipeline | Multi-task |
+### 4.1. Các khối
+
+| Khối | Cấu trúc | Tham số (RoBERTa-base) |
+|---|---|---|
+| Encoder dùng chung | RoBERTa (base: 12 lớp, d = 768; large: 24 lớp, d = 1024), BPE phân biệt hoa/thường, tối đa 128 token | 124,6M (large: ~355M) |
+| Nhánh tìm target | Linear d → 3 (O/B/I) + CRF tuyến tính, giải mã Viterbi | 2.322 |
+| Biểu diễn span | **s** = tanh(W [**h**ᵢ; **h**ⱼ; trung bình **h**ᵢ..ⱼ; embedding độ dài]) ; **c** = attention từ **s** ra cả câu ; **r** = [**s**; **c**] (2d chiều) | 2,39M |
+| Đầu ra sentiment | Linear 2d → 3 | 4.611 |
+| Đầu ra aspect | Linear 2d → 21 | 32.277 |
+| **Levitated markers** (cấu hình chọn) | Mỗi span thêm cặp `<t>` `</t>` sau câu, dùng chung position id với token đầu/cuối của span; attention mask 4 chiều: câu không nhìn thấy marker, marker nhìn câu và marker cùng cặp. **h**ᵢ, **h**ⱼ trong **s** được thay bằng vector của hai marker | +2 token trong từ vựng |
+| **Tổng** | | **127,07M** (base) |
+
+### 4.2. Huấn luyện và dự đoán
+- **Loss:** L = L_CRF + λₛ · L_sentiment + λₐ · L_aspect, λₛ = λₐ = 1. L_sentiment là cross-entropy với soft label;
+  L_aspect là cross-entropy trên 21 lớp. Cả ba loss cùng cập nhật encoder.
+- **Teacher forcing:** lúc train, hai đầu ra nhận span gold; lúc dự đoán, chúng nhận span do CRF tìm ra.
+- **Với markers:** lúc train chỉ một lần chạy encoder (marker cho span gold được chèn sẵn; câu không nhìn thấy marker nên CRF
+  thấy đúng câu gốc). Lúc dự đoán: lần 1 để CRF tìm span, lần 2 có marker cho các span đó.
+- **Chọn checkpoint:** F1 bộ ba trên tập valid.
+
+### 4.3. Cấu hình cuối
+
+| Siêu tham số | RoBERTa-base (hệ thống chính) | RoBERTa-large (điểm tốt nhất) |
+|---|---|---|
+| Dữ liệu train | câu có target đầy đủ của SEntFiN + FiQA + FinEntity (10.410 câu) | như bên trái |
+| Cờ | `--soft --markers` | `--soft --markers` |
+| Learning rate | 3e-5 cho mọi tham số | 1e-5 |
+| Optimizer | AdamW, weight decay 0,01 (trừ bias, LayerNorm) | như bên trái |
+| Lịch learning rate | warmup tuyến tính 10% số bước, rồi giảm tuyến tính về 0 | như bên trái |
+| Batch / độ dài tối đa | 16 câu / 128 token | 16 / 128 |
+| Epoch | tối đa 10, early stopping patience 3 (thực tế tốt nhất ở epoch 9–10) | như bên trái |
+| Khác | dropout 0,1; cắt gradient 1,0; fp16; λₛ = λₐ = 1 | như bên trái |
+| Seed | 42, 43, 44; ensemble bỏ phiếu 3 seed | như bên trái |
+| Thời gian (Kaggle T4) | ~1,5 phút/epoch, ~16 phút/run | ~3,6 phút/epoch, ~36 phút/run |
+
+### 4.4. So với pipeline
+Pipeline: 3 mô hình nối tiếp (tìm target → sentiment → aspect), mô hình phân loại đọc câu có đánh dấu `<t>…</t>`, nên encoder
+chạy 1 + 2k lần cho câu có k target. F1 bộ ba, toàn bộ test, 1 seed (`reports/triplet_results.md`):
+
+| Encoder | Pipeline | Multi-task (chưa có markers) |
 |---|---|---|
 | RoBERTa-base | 0,709 | 0,711 |
 | BERT-base-cased | 0,652 | 0,672 |
 | FinBERT gốc | 0,646 | 0,666 |
 | BiLSTM-GloVe | 0,587 | 0,600 |
 
-Qua 3 seed (RoBERTa-base, `reports/seed_study.md`): multi-task **0,717 ± 0,006**, pipeline 0,709 ± 0,011. Multi-task hơn ở
-cả 3 seed trên FiQA (+3,3) và FinEntity span + sentiment (+2,2); trên tổng thể là ngang nhau trong mức dao động, với 1 mô hình
-thay vì 3. Train 20 epoch không hơn 10 epoch.
+Qua 3 seed (RoBERTa-base, `reports/seed_study.md`): multi-task 0,717 ± 0,006, pipeline 0,709 ± 0,011. Multi-task hơn ở cả 3
+seed trên FiQA (+3,3) và FinEntity span + sentiment (+2,2); trên tổng thể ngang nhau trong mức dao động, với 1 mô hình thay
+vì 3. 20 epoch (0,712 ± 0,013) không hơn 10 epoch.
 
 ---
 
-## 5. Cải tiến mô hình multi-task
+## 5. Ablation và tune
 
-### 5.1. Ablation 7 cải tiến đầu ra (RoBERTa-base, 3 seed, `reports/ablation_results.md`)
+### 5.1. Giao thức chung
+- Encoder RoBERTa-base, 10 epoch, `--soft`; mỗi cấu hình chạy với **nhiều seed** (ablation: 42, 43, 44; tune: 42, 43).
+- Báo cáo trung bình ± độ lệch chuẩn. Chạy lại RoBERTa cùng cấu hình và seed vẫn lệch tới ~2 điểm, nên chênh lệch dưới mức
+  độ lệch chuẩn được coi là không khác biệt.
+- **Chọn cấu hình theo F1 bộ ba trên tập valid.** Điểm test chỉ dùng để báo cáo.
 
-| Biến thể | Bộ ba (toàn bộ) | Bộ ba (bỏ FiQA) |
-|---|---|---|
-| base | 0,719 ± 0,004 | 0,744 |
-| **mark** (levitated markers) | **0,723 ± 0,002** | **0,750** |
-| conf (trọng số theo độ tin cậy LLM) | 0,719 ± 0,004 | 0,745 |
-| all (cả 5) | 0,718 ± 0,003 | 0,744 |
-| hier (aspect hai tầng) | 0,717 ± 0,006 | 0,745 |
-| markord (markers + sentiment có thứ tự) | 0,713 ± 0,002 | 0,740 |
-| ord (sentiment có thứ tự) | 0,709 ± 0,005 | 0,735 |
-| sent (vector câu cho aspect) | 0,702 ± 0,021 | 0,727 |
+### 5.2. Ablation: 7 thay đổi ở đầu ra (`reports/ablation_results.md`)
 
-- Chỉ **levitated markers** giúp (span + sentiment tăng ở cả 3 seed). Đây là cấu hình được chọn.
-- Sentiment có thứ tự giảm 38% lỗi nhầm positive ↔ negative nhưng tăng lỗi ở neutral → −1 điểm.
+Mỗi biến thể bật **một** thay đổi so với `base`; `all` bật cả 5 thay đổi đơn; `markord` kết hợp hai.
 
-### 5.2. Quét siêu tham số (2 seed, `reports/hparam_sweep.md`)
-learning rate 2e-5 / 5e-5, learning rate riêng 1e-3 cho đầu ra, λ sentiment = 2, batch 32: **không cấu hình nào vượt mặc định
-trên tập valid** (0,739–0,746 so với 0,748); test nằm trong 0,718–0,727. Giữ mặc định.
+| Biến thể | Cờ | Thay đổi | Nhắm vào |
+|---|---|---|---|
+| base | `--soft` | mô hình gốc | |
+| hier | `--aspect-head hier` | P(lớp con) = P(nhóm lớn) × P(lớp con \| nhóm), train cả hai mức | 55% lỗi aspect là nhầm nhóm lớn |
+| sent | `--sentence-context` | đầu ra aspect nhận thêm vector `<s>` | aspect thường là chủ đề cả câu |
+| conf | `--aspect-confidence` | loss aspect nhân trọng số theo độ tin cậy LLM (1 / 0,5 / 0,25) | nhãn aspect LLM bị nhiễu |
+| ord | `--sentiment-loss ordinal` | đầu ra sentiment có thứ tự (cumulative link, 2 ngưỡng) | 86% lỗi sentiment dính neutral |
+| mark | `--markers` | levitated markers (mục 4.1) | biểu diễn riêng cho từng target |
+| markord | `--markers --sentiment-loss ordinal` | mark + ord | |
+| all | 5 cờ đầu | tất cả | |
 
-### 5.3. Encoder lớn và ensemble (`reports/ensemble.md`)
+Kết quả (3 seed, trung bình; độ lệch chuẩn ghi ở hai cột F1 bộ ba):
+
+| Biến thể | **Valid bộ ba** | Test bộ ba | Span | Span+sent | Span+asp | Bộ ba (aspect mức 1) | FinEntity | SEntFiN | FiQA | Bỏ FiQA |
+|---|---|---|---|---|---|---|---|---|---|---|
+| base | 0,745 ± 0,001 | 0,719 ± 0,004 | 0,922 | 0,801 | 0,817 | 0,754 | 0,779 | 0,740 | **0,607** | 0,744 |
+| mark | 0,745 ± 0,006 | **0,723 ± 0,002** | **0,926** | **0,806** | 0,820 | **0,757** | 0,790 | **0,745** | 0,600 | **0,750** |
+| conf | **0,747 ± 0,002** | 0,719 ± 0,004 | 0,924 | 0,800 | 0,819 | 0,754 | 0,784 | 0,741 | 0,600 | 0,745 |
+| all | 0,743 ± 0,004 | 0,718 ± 0,003 | 0,925 | 0,799 | **0,822** | 0,755 | 0,787 | 0,739 | 0,598 | 0,744 |
+| hier | 0,741 ± 0,005 | 0,717 ± 0,006 | 0,922 | 0,797 | 0,815 | 0,753 | 0,778 | 0,741 | 0,588 | 0,745 |
+| markord | 0,740 ± 0,009 | 0,713 ± 0,002 | 0,926 | 0,797 | 0,818 | 0,748 | **0,800** | 0,733 | 0,589 | 0,740 |
+| ord | 0,737 ± 0,005 | 0,709 ± 0,005 | 0,922 | 0,791 | 0,815 | 0,743 | 0,796 | 0,728 | 0,590 | 0,735 |
+| sent | 0,734 ± 0,013 | 0,702 ± 0,021 | 0,923 | 0,788 | 0,813 | 0,739 | 0,746 | 0,725 | 0,591 | 0,727 |
+
+**Đọc kết quả:**
+- **Trên tập valid, base, mark và conf ngang nhau** (0,745–0,747, trong độ lệch chuẩn). Theo đúng giao thức (chọn trên valid)
+  thì không có thay đổi nào vượt base rõ rệt.
+- **mark được chọn dựa trên test**, nơi nó hơn base nhẹ nhưng nhất quán: +0,4 điểm bộ ba (0,0 / +0,6 / +0,6 theo seed),
+  span + sentiment tăng ở cả 3 seed, bỏ FiQA thì +0,6 (dương ở cả 3 seed), độ lệch chuẩn thấp nhất. Đây là một quyết định
+  dùng thông tin test: mức tăng của mark nên được báo cáo là "nhỏ, chưa khẳng định được trên valid".
+- **sent và ord làm kém đi** ở cả valid lẫn test. ord giảm 38% lỗi nhầm positive ↔ negative (133 → 83) nhưng tăng lỗi ở neutral
+  (739 → 857). hier không giúp, FiQA kém hơn ở cả 3 seed.
+- Không thay đổi nào ở đầu ra tăng quá 1 điểm: khớp với phân tích trần (mục 6).
+- Lần chạy đầu của ord và all vô hiệu vì lỗi khởi tạo ngưỡng (không bao giờ đoán neutral); bảng trên là bản chạy lại sau khi sửa.
+
+### 5.3. Tune siêu tham số (`reports/hparam_sweep.md`)
+
+Trên cấu hình mark, 2 seed (42, 43); `ref` là mark của ablation.
+
+| Cấu hình | learning rate | LR riêng cho tagger/CRF/đầu ra | Khác | **Valid bộ ba** | Test bộ ba | Test span+sent | Test span+asp | Test FiQA | Test bỏ FiQA |
+|---|---|---|---|---|---|---|---|---|---|
+| **ref** | 3e-5 | = learning rate | | **0,748 ± 0,003** | 0,724 ± 0,002 | 0,806 | 0,822 | 0,601 | 0,751 |
+| hlr | 3e-5 | 1e-3 | | 0,746 ± 0,005 | 0,722 ± 0,001 | 0,805 | 0,821 | 0,581 | 0,753 |
+| lr2 | 2e-5 | 1e-3 | | 0,746 ± 0,002 | 0,727 ± 0,008 | 0,806 | 0,822 | 0,607 | 0,753 |
+| bs32 | 3e-5 | 1e-3 | batch 32 | 0,746 ± 0,002 | 0,723 ± 0,001 | 0,808 | 0,818 | 0,597 | 0,751 |
+| lams | 3e-5 | 1e-3 | λₛ = 2 | 0,742 ± 0,003 | 0,718 ± 0,006 | 0,804 | 0,820 | 0,579 | 0,749 |
+| lr5 | 5e-5 | 1e-3 | | 0,739 ± 0,001 | 0,726 ± 0,001 | 0,809 | 0,822 | 0,598 | 0,755 |
+
+- **Không cấu hình nào vượt mặc định trên valid**; test nằm trong 0,718–0,727 (trong mức dao động) → giữ mặc định.
+- Chọn theo test sẽ dẫn tới lr2 hoặc lr5; lr5 lại có valid thấp nhất. Đây là ví dụ cho lý do phải chọn trên valid.
+- Số epoch đã được tune riêng ở lượt seed: 20 epoch không hơn 10.
+
+### 5.4. Encoder lớn và ensemble (`reports/ensemble.md`)
+- **Ensemble:** bỏ phiếu trên file dự đoán (giữ span ≥ 2/3 mô hình, nhãn theo đa số), quy tắc cố định trước.
+- **RoBERTa-large:** cùng cấu hình mark, learning rate 1e-5, 3 seed. Valid bộ ba 0,754–0,758 (base 0,745–0,750).
 
 | Hệ thống | Toàn bộ test | Bỏ FiQA | Golden | Golden, bỏ FiQA |
 |---|---|---|---|---|
@@ -161,9 +242,9 @@ trên tập valid** (0,739–0,746 so với 0,748); test nằm trong 0,718–0,7
 | *Pipeline RoBERTa-base, 1 mô hình (đối chứng)* | *0,709 ± 0,011* | *0,741* | *0,811* | *0,833* |
 | *Pipeline RoBERTa-base, ensemble 3 seed (đối chứng)* | *0,721* | *0,751* | *0,823* | *0,844* |
 
-- Ensemble: bỏ phiếu (giữ span ≥ 2/3 mô hình, nhãn theo đa số), cố định trước, +1–1,4 điểm ở mọi mức.
-- Bản large tăng ở sentiment và aspect, chủ yếu trên FiQA và phần nhãn khó; tìm span không đổi (~0,93). Trên tin tức có nhãn
-  sạch, large và base ngang nhau.
+- Ensemble +1–1,4 điểm ở mọi mức. Large +1,7 điểm mỗi mô hình (dương ở cả 3 seed), tăng ở sentiment và aspect, chủ yếu trên
+  FiQA; tìm span không đổi (~0,93). Trên tin tức có nhãn sạch, large và base ngang nhau.
+- Lựa chọn large so với base được xác nhận trên valid (0,754–0,758 so với 0,745–0,750), không chỉ trên test.
 
 ---
 
@@ -196,6 +277,7 @@ trái chiều, ranh giới neutral, và kích thước encoder.
 | "Train gộp làm giảm nhớ tên công ty" | Không lặp lại ở encoder khác | Rút lại |
 | "Mô hình còn đang học ở epoch 10" | Thực ra là do learning rate giảm dần | Rút lại; giữ 10 epoch |
 | `hier` +0,9 ở seed 44 | Trung bình 3 seed −0,2 | Chỉ kết luận trên 3 seed |
+| Chọn `mark` dựa vào điểm test | Trên valid, `mark` ngang `base` (0,745) và `conf` (0,747) | Ghi rõ mức tăng là nhỏ, chưa khẳng định trên valid; các lượt sau (tune, large) chọn theo valid |
 
 ---
 
