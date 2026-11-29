@@ -305,6 +305,18 @@ Nhắm vào FinEntity, nơi pipeline đang hơn multi-task (0,792 so với 0,777
 
 Chỉ levitated markers giúp (nhỏ nhưng nhất quán ở sentiment); cấu hình cuối là `--soft --markers`.
 
+### Encoder lớn và ensemble (`reports/ensemble.md`)
+
+| Hệ thống | Bộ ba (toàn bộ test) | Bỏ FiQA | Tập golden | Golden, bỏ FiQA |
+|---|---|---|---|---|
+| RoBERTa-base, 1 mô hình | 0,723 ± 0,002 | 0,750 | 0,828 | 0,847 |
+| RoBERTa-base, ensemble 3 seed | 0,734 | 0,760 | 0,837 | **0,857** |
+| RoBERTa-large, 1 mô hình | 0,740 ± 0,008 | 0,762 | 0,835 | 0,849 |
+| **RoBERTa-large, ensemble 3 seed** | **0,748** | **0,767** | **0,843** | 0,855 |
+
+Bản large tăng ở sentiment và aspect (tìm span không đổi), chủ yếu trên FiQA và các phần nhãn khó; trên tin tức có
+nhãn sạch thì ngang bản base.
+
 ## 9. Chạy mô hình
 
 ```bash
