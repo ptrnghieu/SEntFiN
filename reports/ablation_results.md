@@ -1,7 +1,8 @@
 # Ablation of the multi-task options (RoBERTa-base, 3 seeds)
 
-Kaggle T4, 2026-11-28, `scripts/run_ablation.sh` (10 epochs, `--soft`), seeds 42, 43, 44
-(notebooks `ptrnghieu/ablation-s42`, `ptrnghieu/ablation-s43`, `njdsadas/ablation-s44`). Test split, exact-span
+Kaggle T4, 2026-11-28/29, `scripts/run_ablation.sh` (10 epochs, `--soft`), seeds 42, 43, 44
+(notebooks `ptrnghieu/ablation-s42`, `ptrnghieu/ablation-s43`, `njdsadas/ablation-s44`; `ord`, `markord` and `all`
+rerun after the ordinal fix in `ptrnghieu/notebookf25b074b09`). Test split, exact-span
 micro F1, mean ± sd over seeds. Each variant adds one option to `base`.
 
 | variant | option | all triplet | span+sentiment | span+aspect | triplet (aspect L1) | FinEntity triplet | SEntFiN triplet | FiQA triplet |
@@ -11,12 +12,20 @@ micro F1, mean ± sd over seeds. Each variant adds one option to `base`.
 | conf | (11) confidence-weighted aspects | 0.719 ± 0.004 | 0.800 ± 0.004 | 0.819 ± 0.001 | 0.754 ± 0.005 | 0.784 ± 0.017 | 0.741 ± 0.005 | 0.600 ± 0.011 |
 | hier | (8) two-level aspect head | 0.717 ± 0.006 | 0.797 ± 0.006 | 0.815 ± 0.002 | 0.753 ± 0.006 | 0.778 ± 0.012 | 0.741 ± 0.005 | 0.588 ± 0.013 |
 | sent | (10) sentence vector for aspects | 0.702 ± 0.021 | 0.788 ± 0.013 | 0.813 ± 0.009 | 0.739 ± 0.014 | 0.746 ± 0.023 | 0.725 ± 0.017 | 0.591 ± 0.048 |
-| ord | (5) ordinal sentiment | invalid | | | | | | |
-| all | all five | invalid | | | | | | |
+| ord | (5) ordinal sentiment | 0.709 ± 0.005 | 0.791 ± 0.003 | 0.815 ± 0.005 | | | | 0.590 ± 0.016 |
+| markord | (12) + (5) | 0.713 ± 0.002 | 0.797 ± 0.002 | 0.818 ± 0.001 | | | | 0.589 ± 0.020 |
+| all | all five | 0.718 ± 0.003 | 0.799 ± 0.004 | **0.822 ± 0.002** | | | | 0.598 ± 0.007 |
 
-**ord and all are invalid:** all three notebooks ran before the fix of the ordinal head (commit 46bd040). The cut
-points started too close together, so neutral could never win the argmax and no neutral was predicted in any seed.
-They have to be rerun.
+`ord`, `markord` and `all` are the reruns with the fixed ordinal head (commit 46bd040); the first runs predicted no
+neutral at all. The reruns predict neutral normally (about 1,000 of 2,400 predicted triplets).
+
+Without FiQA (FinEntity + SEntFiN test texts), triplet F1: base 0.744 ± 0.005, **mark 0.750 ± 0.003** (+0.2, +0.6,
++1.0 by seed), conf 0.745, hier 0.745, all 0.744, markord 0.740, ord 0.735, sent 0.727.
+
+**Ordinal sentiment trades one error for another.** Over three seeds, positive<->negative confusions drop from 133
+(base) to 83 (ord), but errors involving neutral rise from 739 to 857, so sentiment accuracy on found spans falls
+from 0.868 to 0.857 and triplet F1 by 1.0 point, in every seed (-1.5, -1.5, -0.1). Adding it to the markers
+(markord) costs the same 1.0 point.
 
 ## Findings
 
@@ -30,7 +39,11 @@ They have to be rerun.
 3. **Confidence weighting changes nothing** measurable (0.719 vs 0.719).
 4. **The sentence vector hurts** (-1.7 on average, worse on span+sentiment in all three seeds) and makes training
    unstable (sd 0.021).
-5. **Single-seed results misled twice here** (hier on seed 44; the earlier "20 epochs" reading): decisions need the
+5. **Ordinal sentiment does not help** once fixed: it removes 38% of the positive<->negative errors but adds more
+   neutral errors, -1.0 triplet F1 in every seed, with or without markers.
+6. **Single-seed results misled twice here** (hier on seed 44; the earlier "20 epochs" reading): decisions need the
    three-seed means.
-6. Aspect errors barely move with any aspect option. The aspect labels are LLM labels, so part of the remaining
+7. Aspect errors barely move with any aspect option. The aspect labels are LLM labels, so part of the remaining
    error is label noise that no head change can remove.
+
+**Choice:** `--markers` (mark) is the final multi-task configuration; the other four options are left off.
