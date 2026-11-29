@@ -56,3 +56,11 @@ On trusted labels the same models score about 10 points higher. That gap mixes t
 and sentences that are harder in themselves (an LLM is confident exactly when a sentence is clear). The aspect
 re-votes (`reports/aspect_votes.md`) separate part of it: how often the LLM disagrees with itself on the uncertain
 labels.
+
+## 6. Aspect re-votes (B4)
+
+Details: `reports/aspect_votes.md`. The uncertain aspect labels are genuinely ambiguous (three LLM runs agree on 68%
+of them, against 97% for `high`-confidence labels); majority labels change 76 test aspects and move triplet F1 by
+only +0.2 to +0.6. Aspect accounts for at most ~4 points of the gap; the rest is LLM-made targets and sentiment,
+sentences with targets of opposite polarity, and the neutral boundary.
+
