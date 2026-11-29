@@ -295,3 +295,19 @@ def test_aggregate_reports_valid_split(tmp_path):
                                                     "valid": {"all triplet": {"f1": va}}}))
     text = table(collect(tmp_path), collect(tmp_path, "valid"))
     assert "## Valid split" in text and "| multitask | hlr | 2 | 0.750 ± 0.014 |" in text
+
+
+def test_ensemble_majority_spans_and_plurality_labels():
+    from absa_models.ensemble import ensemble, vote
+    assert vote([("pos", 0.9), ("neg", 0.6), ("neg", 0.5)]) == ("neg", 0.55)
+    assert vote([("pos", 0.9), ("neg", 0.6)])[0] == "pos"  # tie: higher confidence
+    t = lambda s, e, sent, asp, c=0.9: {"start": s, "end": e, "target": "x", "sentiment": sent,  # noqa: E731
+                                        "sentiment_confidence": c, "aspect": asp, "aspect_confidence": c}
+    a = {"1": [t(0, 4, "positive", "Other"), t(10, 14, "negative", "Other")]}
+    b = {"1": [t(0, 4, "positive", "Market/Sectors")], "2": [t(0, 3, "neutral", "Other")]}
+    c = {"1": [t(0, 4, "neutral", "Market/Sectors"), t(20, 25, "neutral", "Other")]}
+    out = ensemble([a, b, c])
+    assert [(x["start"], x["sentiment"], x["aspect"], x["votes"]) for x in out["1"]] == \
+        [(0, "positive", "Market/Sectors", 3)]
+    assert out["2"] == []  # one vote of three is not a majority
+    assert len(ensemble([a, b, c], min_votes=1)["1"]) == 3

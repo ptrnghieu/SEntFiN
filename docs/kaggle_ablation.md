@@ -125,3 +125,18 @@ Mọi cấu hình đều là `--soft --markers`, 10 epoch. 5 cấu hình × 2 se
 
 **Chọn cấu hình theo bảng "Valid split" trong `runs/hparams/SEEDS.md`, không theo bảng test.** Mốc cần vượt: `mark`
 có valid all-triplet F1 0,748 (trung bình seed 42, 43).
+
+## 8. Encoder lớn + ensemble (`scripts/run_large.sh`)
+
+Cùng notebook, ô đầu tiên:
+
+```python
+os.environ["SCRIPT"] = "scripts/run_large.sh"
+os.environ["SEEDS"] = "42 43 44"
+os.environ["MODEL"] = "roberta-large"
+```
+
+Chạy cấu hình cuối (`--soft --markers`) trên `roberta-large` (learning rate 1e-5) với 3 seed, rồi ensemble bằng bỏ phiếu
+(`absa_models/ensemble.py`). Khoảng 50–60 phút mỗi seed, tổng khoảng 3 giờ. Nếu GPU báo hết bộ nhớ (`CUDA out of memory`),
+thêm `os.environ["BATCH"] = "8"`. Chia 3 notebook theo seed thì phần ensemble cần gộp sau (Claude làm từ các file
+`predictions.jsonl`). Kết quả: `runs/large/multitask/roberta-large-s<seed>/`, `runs/large/ensemble-roberta-large/`.
