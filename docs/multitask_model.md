@@ -290,6 +290,21 @@ mô hình. Lúc train chỉ cần một lần chạy encoder (marker cho span go
 CRF tìm được. Test kiểm tra rằng output của câu giống hệt khi có và không có marker, với cả BERT lẫn RoBERTa.
 Nhắm vào FinEntity, nơi pipeline đang hơn multi-task (0,792 so với 0,777).
 
+### Kết quả ablation (RoBERTa, 3 seed, `reports/ablation_results.md`)
+
+| Biến thể | F1 bộ ba (toàn bộ) | F1 bộ ba (bỏ FiQA) |
+|---|---|---|
+| base | 0,719 ± 0,004 | 0,744 ± 0,005 |
+| **mark** | **0,723 ± 0,002** | **0,750 ± 0,003** |
+| conf | 0,719 ± 0,004 | 0,745 |
+| hier | 0,717 ± 0,006 | 0,745 |
+| all | 0,718 ± 0,003 | 0,744 |
+| markord | 0,713 ± 0,002 | 0,740 |
+| ord | 0,709 ± 0,005 | 0,735 |
+| sent | 0,702 ± 0,021 | 0,727 |
+
+Chỉ levitated markers giúp (nhỏ nhưng nhất quán ở sentiment); cấu hình cuối là `--soft --markers`.
+
 ## 9. Chạy mô hình
 
 ```bash
