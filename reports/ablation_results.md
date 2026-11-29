@@ -47,3 +47,9 @@ from 0.868 to 0.857 and triplet F1 by 1.0 point, in every seed (-1.5, -1.5, -0.1
    error is label noise that no head change can remove.
 
 **Choice:** `--markers` (mark) is the final multi-task configuration; the other four options are left off.
+
+**Valid-split check.** Valid triplet F1 (3 seeds): conf 0.747 ± 0.002, base 0.745 ± 0.001, mark 0.745 ± 0.006, all 0.743,
+hier 0.741, markers+ordinal 0.740, ord 0.737, sent 0.734. On valid, base, mark and conf are tied: choosing mark relied on
+its small but consistent test gain, i.e. on test information. Report its gain as small and not confirmed on valid; the
+later sweep and the large-encoder choice were made on valid.
+
