@@ -2,7 +2,7 @@
 
 Đề tài Nhóm 8 (UET-VNU). Báo cáo gom toàn bộ kết quả từ đầu đến nay (24–29/11/2026): dữ liệu, các baseline, mô hình
 multi-task, các lượt tinh chỉnh và phân tích. Mọi con số lấy từ các báo cáo chi tiết trong `reports/` và từ các run
-trên Kaggle (GPU T4). Code: nhánh `claude/adoring-fermat-r9ta0k` của `ptrnghieu/SEntFiN`.
+trên Kaggle (GPU T4). Code: nhánh `aspect-based-FSA` của `ptrnghieu/SEntFiN`.
 
 ## Tóm tắt
 

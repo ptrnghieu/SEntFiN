@@ -287,7 +287,7 @@ On a GPU (Colab: Runtime > Change runtime type > T4 GPU), run each step as its o
 1. Clone the repository and switch to the branch:
 
    ```bash
-   git clone https://github.com/ptrnghieu/SEntFiN && cd SEntFiN && git checkout claude/adoring-fermat-r9ta0k
+   git clone https://github.com/ptrnghieu/SEntFiN && cd SEntFiN && git checkout aspect-based-FSA
    ```
 
 2. Install the data and training requirements:

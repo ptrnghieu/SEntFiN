@@ -38,7 +38,7 @@ Khi đó thời gian mỗi run gần gấp đôi. Mọi notebook phải dùng c�
 
 1. Vào Kaggle, chọn **Create → New Notebook**.
 2. Chọn **File → Import Notebook → GitHub**, dán đường dẫn:
-   `https://github.com/ptrnghieu/SEntFiN/blob/claude/adoring-fermat-r9ta0k/notebooks/kaggle_ablation.ipynb`
+   `https://github.com/ptrnghieu/SEntFiN/blob/aspect-based-FSA/notebooks/kaggle_ablation.ipynb`
    (hoặc tải file `notebooks/kaggle_ablation.ipynb` về máy rồi chọn **File → Import Notebook → Upload**).
 3. Đặt tên dễ nhận ra, ví dụ `ablation-s42`, `ablation-s43`, `ablation-s44` (bấm vào tên ở góc trên bên trái).
 4. Mở panel bên phải:
