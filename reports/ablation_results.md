@@ -16,7 +16,7 @@ micro F1, mean ± sd over seeds. Each variant adds one option to `base`.
 | markord | (12) + (5) | 0.713 ± 0.002 | 0.797 ± 0.002 | 0.818 ± 0.001 | | | | 0.589 ± 0.020 |
 | all | all five | 0.718 ± 0.003 | 0.799 ± 0.004 | **0.822 ± 0.002** | | | | 0.598 ± 0.007 |
 
-`ord`, `markord` and `all` are the reruns with the fixed ordinal head (commit 46bd040); the first runs predicted no
+`ord`, `markord` and `all` are the reruns with the fixed ordinal head (commit 970db60); the first runs predicted no
 neutral at all. The reruns predict neutral normally (about 1,000 of 2,400 predicted triplets).
 
 Without FiQA (FinEntity + SEntFiN test texts), triplet F1: base 0.744 ± 0.005, **mark 0.750 ± 0.003** (+0.2, +0.6,
